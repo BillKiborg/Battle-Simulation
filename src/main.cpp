@@ -1,9 +1,21 @@
+#include "Core/Simulation.h"
+#include "Core/IUnitBehaviour.h"
+
+#include "Features/CommandHandlers/CreateMapCmdHandler.h"
+#include "Features/CommandHandlers/SpawnSwordsmanCmdHandler.h"
+#include "Features/CommandHandlers/SpawnHunterCmdHandler.h"
+#include "Features/CommandHandlers/MoveUnitCmdHandler.h"
+
+#include "Features/Behaviours/SwordsmanUnitBehaviour.h"
+#include "Features/Behaviours/HunterUnitBehaviour.h"
+
 #include "IO/System/TypeRegistry.hpp"
 
 #include <IO/Commands/CreateMap.hpp>
 #include <IO/Commands/March.hpp>
 #include <IO/Commands/SpawnHunter.hpp>
 #include <IO/Commands/SpawnSwordsman.hpp>
+
 #include <IO/Events/MapCreated.hpp>
 #include <IO/Events/MarchEnded.hpp>
 #include <IO/Events/MarchStarted.hpp>
@@ -14,8 +26,10 @@
 #include <IO/System/CommandParser.hpp>
 #include <IO/System/EventLog.hpp>
 #include <IO/System/PrintDebug.hpp>
+
 #include <fstream>
 #include <iostream>
+#include <memory>
 
 int main(int argc, char** argv)
 {
@@ -27,78 +41,41 @@ int main(int argc, char** argv)
 	}
 
 	std::ifstream file(argv[1]);
-	if (!file)
+	if (!file) try
 	{
 		throw std::runtime_error("Error: File not found - " + std::string(argv[1]));
 	}
+	catch (const std::runtime_error& exc)
+	{
+		std::cout << "Exc: " << exc.what() << "\n";
+		return -1;
+	}
 
-	// Code for example...
+	auto simulation = std::make_shared<Core::Simulation>();	
+	auto addCommand = [&simulation](auto command)
+	{
+		printDebug(std::cout, command);
+		simulation->AddCommand(command);
+	};
 
 	std::cout << "Commands:\n";
 	io::CommandParser parser;
-	parser.add<io::CreateMap>([](auto command) { printDebug(std::cout, command); })
-		.add<io::SpawnSwordsman>([](auto command) { printDebug(std::cout, command); })
-		.add<io::SpawnHunter>([](auto command) { printDebug(std::cout, command); })
-		.add<io::March>([](auto command) { printDebug(std::cout, command); });
+	parser.add<io::CreateMap>(addCommand)
+		.add<io::SpawnSwordsman>(addCommand)
+		.add<io::SpawnHunter>(addCommand)
+		.add<io::March>(addCommand);
 
 	parser.parse(file);
 
-	std::cout << "\n\nEvents:\n";
+	simulation->RegisterCmdHandler<Features::CreateMapCmdHandler, Core::ICommandHandler<sw::io::CreateMap>>();
+	simulation->RegisterCmdHandler<Features::SpawnSwordsmanCmdHandler, Core::ICommandHandler<sw::io::SpawnSwordsman>>();
+	simulation->RegisterCmdHandler<Features::MoveUnitCmdHandler, Core::ICommandHandler<sw::io::March>>();
+	simulation->RegisterCmdHandler<Features::SpawnHunterCmdHandler, Core::ICommandHandler<sw::io::SpawnHunter>>();
 
-	EventLog eventLog;
-
-	eventLog.log(1, io::MapCreated{10, 10});
-	eventLog.log(1, io::UnitSpawned{1, "Swordsman", 0, 0});
-	eventLog.log(1, io::UnitSpawned{2, "Hunter", 9, 0});
-	eventLog.log(1, io::MarchStarted{1, 0, 0, 9, 0});
-	eventLog.log(1, io::MarchStarted{2, 9, 0, 0, 0});
-	eventLog.log(1, io::UnitSpawned{3, "Swordsman", 0, 9});
-	eventLog.log(1, io::MarchStarted{3, 0, 9, 0, 0});
-
-	eventLog.log(2, io::UnitMoved{1, 1, 0});
-	eventLog.log(2, io::UnitMoved{2, 8, 0});
-	eventLog.log(2, io::UnitMoved{3, 0, 8});
-
-	eventLog.log(3, io::UnitMoved{1, 2, 0});
-	eventLog.log(3, io::UnitMoved{2, 7, 0});
-	eventLog.log(3, io::UnitMoved{3, 0, 7});
-
-	eventLog.log(4, io::UnitMoved{1, 3, 0});
-	eventLog.log(4, io::UnitAttacked{2, 1, 5, 0});
-	eventLog.log(4, io::UnitMoved{3, 0, 6});
-	eventLog.log(4, io::UnitDied{1});
-
-	eventLog.log(5, io::UnitMoved{2, 6, 0});
-	eventLog.log(5, io::UnitMoved{3, 0, 5});
-
-	eventLog.log(6, io::UnitMoved{2, 5, 0});
-	eventLog.log(6, io::UnitMoved{3, 0, 4});
-
-	eventLog.log(7, io::UnitMoved{2, 4, 0});
-	eventLog.log(7, io::UnitMoved{3, 0, 3});
-
-	eventLog.log(8, io::UnitAttacked{2, 3, 5, 5});
-	eventLog.log(8, io::UnitMoved{3, 0, 2});
-
-	eventLog.log(9, io::UnitAttacked{2, 3, 5, 0});
-	eventLog.log(9, io::UnitMoved{3, 0, 1});
-	eventLog.log(9, io::UnitDied{3});
-
-	// TypeRegistry usage example
-	class Dog {
-	public:
-		Dog(std::string name) : _name(std::move(name)) {}
-		void makeSound() { std::cout << _name << " says: Woof!\n"; }
-	private:
-		std::string _name;
-	};
-
-	TypeRegistry registry;
-	registry.emplace<Dog>("Buddy");
-
-	if (auto dog = registry.get<Dog>()) {
-		dog->makeSound();
-	}
+	simulation->RegisterUnitBehaviour<Features::SwordsmanUnitBehaviour, Core::IUnitBehaviour>();
+	simulation->RegisterUnitBehaviour<Features::HunterUnitBehaviour, Core::IUnitBehaviour>();
+	
+	simulation->Run();
 
 	return 0;
 }

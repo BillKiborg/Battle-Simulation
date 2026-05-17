@@ -13,7 +13,8 @@ namespace sw
 		template <class TEvent>
 		void log(uint64_t tick, TEvent&& event)
 		{
-			std::cout << "[" << tick << "] " << TEvent::Name << " ";
+			using EventT = std::remove_cvref_t<TEvent>;
+			std::cout << "[" << tick << "] " << EventT::Name << " ";
 			PrintFieldVisitor visitor(std::cout);
 			event.visit(visitor);
 			std::cout << std::endl;
